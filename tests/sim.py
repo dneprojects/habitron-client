@@ -29,15 +29,17 @@ def unwrap(frame: bytes) -> bytes:
     return frame[PREFIX_LEN:-TRAILER_SIZE]
 
 
-def build_response(payload: bytes, crc: int | None = None) -> bytes:
+def build_response(
+    payload: bytes, crc: int | None = None, header_size: int = HEADER_SIZE
+) -> bytes:
     """Build a full response frame: header + payload + CRC trailer + postfix."""
-    header = bytearray(HEADER_SIZE)
+    header = bytearray(header_size)
     header[0] = 0xA8  # response marker
-    total = HEADER_SIZE + len(payload) + TRAILER_SIZE
+    total = header_size + len(payload) + TRAILER_SIZE
     header[1] = total & 0xFF  # total length, low byte first
     header[2] = (total >> 8) & 0xFF
-    header[28] = len(payload) & 0xFF
-    header[29] = (len(payload) >> 8) & 0xFF
+    header[header_size - 2] = len(payload) & 0xFF
+    header[header_size - 1] = (len(payload) >> 8) & 0xFF
     # Exactly what the hub does in ``ApiMessage.resp_prepare_base``: the CRC
     # covers everything before the trailer -- header included, not the payload
     # alone -- and is written high byte first.
@@ -112,10 +114,10 @@ class BusSimulator:
 
 
 async def _read_frame(reader: asyncio.StreamReader) -> bytes:
-    """Read one wrapped command frame (length byte lives at index 1)."""
-    head = await reader.readexactly(2)
-    total = head[1]
-    rest = await reader.readexactly(total - 2) if total > 2 else b""
+    """Read one wrapped command frame (length at index 1-2, low byte first)."""
+    head = await reader.readexactly(3)
+    total = head[1] | (head[2] << 8)
+    rest = await reader.readexactly(total - 3) if total > 3 else b""
     return head + rest
 
 

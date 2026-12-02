@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Pairing: `HabitronClient(..., secret=...)` signs every command with a per-message HMAC-SHA256 (counter in microseconds, unique per process) in the frame's user and password fields; a hub that does not know the scheme ignores them. `HabitronAuthError` when the hub refuses a command (no or a wrong secret).
+
+### Fixed
+- Commands longer than 255 bytes: the frame length is written over two bytes, as the hub reads it.
+- The response header size follows the request's fields instead of a fixed 30 bytes; a retry wraps the command anew, so it carries a fresh counter.
+
 ## 2.5.0 — 2026-11-15
 
 ### Added

@@ -28,7 +28,7 @@ from ._models import (
     validate_smhub_info,
     validate_smhub_update,
 )
-from ._protocol import build_frame, format_smc
+from ._protocol import Authenticator, build_frame, format_smc
 from ._transport import DEFAULT_CONNECT_TIMEOUT, DEFAULT_PORT, BusConnection
 from .const import Command
 from .exceptions import (
@@ -101,6 +101,7 @@ class HabitronClient:
         *,
         connect_timeout: float = DEFAULT_CONNECT_TIMEOUT,
         max_attempts: int = 1,
+        secret: bytes | None = None,
     ) -> None:
         """Create a client for ``host``:``port``.
 
@@ -114,12 +115,21 @@ class HabitronClient:
                 that mutate device state (e.g. ``inc_dec_counter``) may be
                 executed more than once if the response is lost on the wire.
                 Must be >= 1.
+            secret: Pairing secret of the hub (at least 16 bytes). Every
+                command then carries its authentication; a hub that does
+                not know the scheme ignores it. ``None`` sends the legacy
+                fields, which a hub refuses once pairing is mandatory
+                (:class:`HabitronAuthError`).
         """
         self._host = host
         self._port = port
         self._entered = False
         self._bus = BusConnection(
-            host, port, connect_timeout=connect_timeout, max_attempts=max_attempts
+            host,
+            port,
+            connect_timeout=connect_timeout,
+            max_attempts=max_attempts,
+            auth=Authenticator(secret) if secret is not None else None,
         )
 
     @property

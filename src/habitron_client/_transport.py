@@ -25,7 +25,7 @@ unexpected bytes reach the parsers.
 
 Short-acknowledgement handling
 ------------------------------
-When the hub answers a command with fewer than ``HEADER_SIZE`` bytes it closes
+When the hub answers a command with fewer bytes than the response header it closes
 the connection immediately (surfacing as ``IncompleteReadError`` with a non-empty
 ``partial``). This is a payload-less acknowledgement, reported as the sentinel
 ``b"OK"`` exactly as the original synchronous client did. The raw partial bytes
@@ -42,14 +42,15 @@ import logging
 from types import TracebackType
 
 from ._protocol import (
-    HEADER_SIZE,
-    LEN_HI_INDEX,
-    LEN_LO_INDEX,
+    AUTH_REFUSED,
     TRAILER_SIZE,
+    Authenticator,
     calc_crc,
+    response_header_size,
     wrap_command,
 )
 from .exceptions import (
+    HabitronAuthError,
     HabitronConnectionError,
     HabitronError,
     HabitronProtocolError,
@@ -75,9 +76,11 @@ class BusConnection:
         *,
         connect_timeout: float = DEFAULT_CONNECT_TIMEOUT,
         max_attempts: int = 1,
+        auth: Authenticator | None = None,
     ) -> None:
         if max_attempts < 1:
             raise ValueError("max_attempts must be >= 1")
+        self._auth = auth
         self._host = host
         self._port = port
         self._connect_timeout = connect_timeout
@@ -112,16 +115,16 @@ class BusConnection:
 
     async def request(self, payload: bytes, *, timeout: float) -> bytes:
         """Send a command and return the response payload bytes."""
-        body, _ = await self._round_trip(wrap_command(payload), timeout, with_crc=False)
+        body, _ = await self._round_trip(payload, timeout, with_crc=False)
         return body
 
     async def request_crc(self, payload: bytes, *, timeout: float) -> tuple[bytes, int]:
         """Send a command and return the response payload and its trailing CRC."""
-        return await self._round_trip(wrap_command(payload), timeout, with_crc=True)
+        return await self._round_trip(payload, timeout, with_crc=True)
 
     async def send_only(self, payload: bytes) -> None:
         """Fire-and-forget a command without awaiting a response."""
-        frame = wrap_command(payload)
+        frame = wrap_command(payload, self._auth)
         async with self._lock:
             writer: asyncio.StreamWriter | None = None
             try:
@@ -135,12 +138,15 @@ class BusConnection:
                     await self._close(writer)
 
     async def _round_trip(
-        self, frame: bytes, timeout: float, *, with_crc: bool
+        self, payload: bytes, timeout: float, *, with_crc: bool
     ) -> tuple[bytes, int]:
         async with self._lock:
             last_exc: BaseException | None = None
             for attempt in range(self._max_attempts):
                 writer: asyncio.StreamWriter | None = None
+                # Wrapped per attempt: a retry needs a fresh counter, the hub
+                # refuses one it has seen.
+                frame = wrap_command(payload, self._auth)
                 try:
                     reader, writer = await self._open()
                     async with asyncio.timeout(timeout):
@@ -170,14 +176,15 @@ class BusConnection:
         *,
         with_crc: bool,
     ) -> tuple[bytes, int]:
+        header_size = response_header_size(frame)
         writer.write(frame)
         await writer.drain()
         try:
-            header = await reader.readexactly(HEADER_SIZE)
+            header = await reader.readexactly(header_size)
         except asyncio.IncompleteReadError as exc:
             if exc.partial:
                 # Short-acknowledgement frame (see module docstring): the hub
-                # answered with fewer than HEADER_SIZE bytes and closed the
+                # answered with fewer bytes than the header and closed the
                 # connection. This carries no payload — it must NOT be returned
                 # as data. The original synchronous client reported it as the
                 # sentinel b"OK"; returning the raw partial bytes instead made
@@ -191,13 +198,13 @@ class BusConnection:
                 f"bad response marker 0x{header[0]:02x} from "
                 f"{self._host}:{self._port} (expected 0x{RESPONSE_MARKER:02x})"
             )
-        body_len = header[LEN_LO_INDEX] | (header[LEN_HI_INDEX] << 8)
+        body_len = header[header_size - 2] | (header[header_size - 1] << 8)
         total_len = header[1] | (header[2] << 8)
-        if total_len != HEADER_SIZE + body_len + TRAILER_SIZE:
+        if total_len != header_size + body_len + TRAILER_SIZE:
             raise HabitronProtocolError(
                 f"inconsistent frame length from {self._host}:{self._port}: "
                 f"header total {total_len}, payload {body_len} implies "
-                f"{HEADER_SIZE + body_len + TRAILER_SIZE}"
+                f"{header_size + body_len + TRAILER_SIZE}"
             )
         rest = await reader.readexactly(body_len + TRAILER_SIZE)
         payload = rest[:body_len]
@@ -211,8 +218,13 @@ class BusConnection:
         if crc != expected:
             raise HabitronProtocolError(
                 f"CRC mismatch from {self._host}:{self._port}: frame carries "
-                f"0x{crc:04x}, its {HEADER_SIZE + body_len} bytes compute "
+                f"0x{crc:04x}, its {header_size + body_len} bytes compute "
                 f"0x{expected:04x}"
+            )
+        if payload == AUTH_REFUSED:
+            raise HabitronAuthError(
+                f"{self._host}:{self._port} refused the command: "
+                + ("wrong pairing secret" if self._auth else "pairing required")
             )
         return payload, crc if with_crc else 0
 

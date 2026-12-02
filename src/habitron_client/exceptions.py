@@ -5,6 +5,7 @@ from protocol problems::
 
     HabitronError                 (root - catch-all)
     ├── HabitronConnectionError   (connect refused, EOF mid-frame, socket lost)
+    ├── HabitronAuthError         (the SmartHub refused the authentication)
     ├── HabitronTimeoutError      (no response within the deadline)
     └── HabitronProtocolError     (a frame arrived but is unusable)
         └── HabitronBusError      (SmartHub reported an error code)
@@ -19,6 +20,10 @@ class HabitronError(Exception):
 
 class HabitronConnectionError(HabitronError):
     """The connection could not be established or was lost mid-exchange."""
+
+
+class HabitronAuthError(HabitronError):
+    """The SmartHub refused the command: no or a wrong pairing secret."""
 
 
 class HabitronTimeoutError(HabitronError):

@@ -37,6 +37,7 @@ from .ekey import (
     decode_user,
 )
 from .exceptions import (
+    HabitronAuthError,
     HabitronBusError,
     HabitronConnectionError,
     HabitronError,
@@ -93,6 +94,7 @@ __all__ = [
     "Dimmer",
     "Finger",
     "Flag",
+    "HabitronAuthError",
     "HabitronBusError",
     "HabitronClient",
     "HabitronConnectionError",

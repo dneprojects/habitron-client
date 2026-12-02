@@ -7,12 +7,18 @@ length field position) must not change during the async migration.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import threading
+import time
+
 from .const import Command
 from .exceptions import HabitronProtocolError
 
 # --- Frame geometry -------------------------------------------------------
 
-#: Number of bytes in the fixed response header that precedes the payload.
+#: Size of the response header to a command without authentication; see
+#: :func:`response_header_size` for the general case.
 HEADER_SIZE: int = 30
 #: Number of trailing bytes after the payload: CRC high, CRC low, postfix.
 TRAILER_SIZE: int = 3
@@ -21,8 +27,65 @@ LEN_LO_INDEX: int = 28
 #: Index of the payload-length high byte within the response header.
 LEN_HI_INDEX: int = 29
 
-_CMD_PREFIX: bytes = b"\xa8\x00\x00\x0bSmartConfig\x05michlS\x05"
+#: User and password field of a command without authentication.
+_LEGACY_USER: bytes = b"SmartConfig"
+_LEGACY_PASSW: bytes = b"michl"
+#: The two bytes between the password field and the command.
+_CMD_SEP: bytes = b"S\x05"
 _CMD_POSTFIX: int = 0x3F
+
+# --- Authentication -------------------------------------------------------
+#
+# A paired client carries a per-message HMAC in the user and password
+# fields: user = AUTH_TAG + key id (4), password = counter (8, big endian,
+# microseconds) + MAC (16). The MAC is HMAC-SHA256 over AUTH_TAG, key id,
+# counter and everything after the password field up to the CRC. A hub
+# that does not know the scheme ignores both fields.
+
+#: Marker in the user field of an authenticated command.
+AUTH_TAG: bytes = b"HBA1"
+#: Answer of a hub refusing a command without valid authentication.
+AUTH_REFUSED: bytes = b"Error: not authorized"
+AUTH_MAC_LEN: int = 16
+AUTH_MIN_SECRET: int = 16
+
+_counter_lock = threading.Lock()
+_last_counter = 0
+
+
+def key_id(secret: bytes) -> bytes:
+    """Return the 4-byte id of a pairing secret."""
+    return hashlib.sha256(secret).digest()[:4]
+
+
+def auth_mac(secret: bytes, kid: bytes, counter: int, rest: bytes) -> bytes:
+    """Return the MAC of one command."""
+    msg = AUTH_TAG + kid + counter.to_bytes(8, "big") + rest
+    return hmac.new(secret, msg, hashlib.sha256).digest()[:AUTH_MAC_LEN]
+
+
+def _next_counter() -> int:
+    """Microsecond timestamp, unique within this process."""
+    global _last_counter
+    with _counter_lock:
+        _last_counter = max(time.time_ns() // 1000, _last_counter + 1)
+        return _last_counter
+
+
+class Authenticator:
+    """Signs commands with the secret paired with one SmartHub."""
+
+    def __init__(self, secret: bytes) -> None:
+        if len(secret) < AUTH_MIN_SECRET:
+            raise ValueError(f"secret must have at least {AUTH_MIN_SECRET} bytes")
+        self._secret = secret
+        self.key_id = key_id(secret)
+
+    def fields(self, rest: bytes) -> tuple[bytes, bytes]:
+        """Return user and password field for a command."""
+        counter = _next_counter()
+        mac = auth_mac(self._secret, self.key_id, counter, rest)
+        return AUTH_TAG + self.key_id, counter.to_bytes(8, "big") + mac
 
 
 def _init_crc16_tbl() -> list[int]:
@@ -84,13 +147,34 @@ def build_frame(cmd: Command, args: tuple[int | bytes, ...]) -> bytes:
     return frame
 
 
-def wrap_command(payload: bytes) -> bytes:
-    """Add prefix, length byte, CRC and postfix to a raw command payload."""
-    body = _CMD_PREFIX + payload
-    frame_len = len(body) + TRAILER_SIZE
-    body = body[:1] + bytes((frame_len,)) + body[2:]
+def wrap_command(payload: bytes, auth: Authenticator | None = None) -> bytes:
+    """Add prefix, length, CRC and postfix to a raw command payload.
+
+    With ``auth`` the user and password fields carry the authentication.
+    The frame length is little endian over two bytes, as the hub reads it.
+    """
+    rest = _CMD_SEP + payload
+    if auth is None:
+        user, passw = _LEGACY_USER, _LEGACY_PASSW
+    else:
+        user, passw = auth.fields(rest)
+    body = bytes((len(user),)) + user + bytes((len(passw),)) + passw + rest
+    frame_len = 3 + len(body) + TRAILER_SIZE
+    body = b"\xa8" + frame_len.to_bytes(2, "little") + body
     crc = calc_crc(body)
     return body + bytes(((crc >> 8) & 0xFF, crc & 0xFF, _CMD_POSTFIX))
+
+
+def response_header_size(frame: bytes) -> int:
+    """Size of the header of the hub's answer to a request frame.
+
+    The hub echoes the request up to the command's data length and appends
+    the answer's data length (2 bytes): 30 bytes for the legacy fields,
+    more with authentication.
+    """
+    ulen = frame[3]
+    plen = frame[4 + ulen]
+    return 7 + ulen + plen + 5 + 2
 
 
 def format_block_output(byte_str: bytes) -> str:
