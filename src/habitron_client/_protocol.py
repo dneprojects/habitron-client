@@ -64,11 +64,20 @@ def auth_mac(secret: bytes, kid: bytes, counter: int, rest: bytes) -> bytes:
     return hmac.new(secret, msg, hashlib.sha256).digest()[:AUTH_MAC_LEN]
 
 
+#: A clock step back by more than this restarts the counter at the clock;
+#: counting on from the old value would stay ahead of the hub's time window.
+COUNTER_RESYNC_US: int = 30_000_000
+
+
 def _next_counter() -> int:
     """Microsecond timestamp, unique within this process."""
     global _last_counter
     with _counter_lock:
-        _last_counter = max(time.time_ns() // 1000, _last_counter + 1)
+        now = time.time_ns() // 1000
+        if now < _last_counter - COUNTER_RESYNC_US:
+            _last_counter = now
+        else:
+            _last_counter = max(now, _last_counter + 1)
         return _last_counter
 
 

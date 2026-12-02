@@ -8,7 +8,7 @@ import hmac
 
 import pytest
 
-from habitron_client import HabitronAuthError, HabitronClient
+from habitron_client import HabitronAuthError, HabitronClient, _protocol
 from habitron_client._protocol import (
     AUTH_REFUSED,
     AUTH_TAG,
@@ -42,6 +42,35 @@ def test_vector_shared_with_the_hub() -> None:
     rest = b"S\x05" + PAYLOAD
     mac = auth_mac(SECRET, key_id(SECRET), 1_800_000_000_000_000, rest)
     assert mac.hex() == "b364dc4eebdf745edf219aa760997df0"
+
+
+#: Whole signed frame for counter 1_800_000_000_000_000; the SmartHub's
+#: tests feed the same bytes through its parser and check.
+FRAME_VECTOR = (
+    "a831000848424131630dcd29180006651728988000b364dc4eebdf745edf219aa760997d"
+    "f053050a0002010000007baa3f"
+)
+
+
+def test_frame_vector_shared_with_the_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_protocol, "_next_counter", lambda: 1_800_000_000_000_000)
+    frame = wrap_command(PAYLOAD, Authenticator(SECRET))
+    assert frame.hex() == FRAME_VECTOR
+
+
+def test_counter_restarts_after_a_clock_step_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Counting on from before the step would stay ahead of the hub's window."""
+    now = [1_800_000_000_000_000_000]  # ns
+    monkeypatch.setattr(_protocol.time, "time_ns", lambda: now[0])
+    monkeypatch.setattr(_protocol, "_last_counter", 0)
+    first = _protocol._next_counter()
+    now[0] -= 10_000_000_000  # 10 s back: still counting on
+    assert _protocol._next_counter() == first + 1
+    now[0] -= 60_000_000_000  # 70 s back in all: restart at the clock
+    assert _protocol._next_counter() == now[0] // 1000
+    assert _protocol._next_counter() == now[0] // 1000 + 1
 
 
 def test_authenticated_frame_layout() -> None:

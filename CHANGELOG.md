@@ -8,6 +8,7 @@
 ### Fixed
 - Commands longer than 255 bytes: the frame length is written over two bytes, as the hub reads it.
 - The response header size follows the request's fields instead of a fixed 30 bytes; a retry wraps the command anew, so it carries a fresh counter.
+- After the clock steps back by more than 30 s the signing counter restarts at the clock; counting on locked the client out of the hub's time window.
 
 ## 2.5.0 — 2026-11-15
 
