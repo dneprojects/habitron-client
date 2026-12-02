@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.0 — 2026-12-02
 
 ### Added
 - Pairing: `HabitronClient(..., secret=...)` signs every command with a per-message HMAC-SHA256 (counter in microseconds, unique per process) in the frame's user and password fields; a hub that does not know the scheme ignores them. `HabitronAuthError` when the hub refuses a command (no or a wrong secret).
