@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.1 — 2026-12-05
+
+### Fixed
+- The status poll no longer overwrites a pulse input's press code with its raw level.
+- `SeaClient.messages()` raises `SeaError` on a handshake timeout.
+
 ## 2.7.0 — 2026-12-05
 
 ### Changed

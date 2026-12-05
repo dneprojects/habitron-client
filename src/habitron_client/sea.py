@@ -97,6 +97,6 @@ class SeaClient:
                         continue
                     if isinstance(message, dict):
                         yield message
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise SeaError(f"ws: {err!r}") from err
         raise SeaError("ws: connection closed")

@@ -160,6 +160,28 @@ def test_mini_status_sets_flag_value_from_bit() -> None:
     assert mini.flags[0].value == 1
 
 
+@pytest.mark.parametrize("typ", [b"\x01\x03", b"\x32\x01", b"\x0a\x1e", b"\x0b\x01"])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_status_keeps_pulse_input_codes_and_sets_switch_levels(
+    typ: bytes, sign: int
+) -> None:
+    """The poll sets a switch input's level but never a pulse input's press code."""
+    module = _module(typ)
+    pulse, switch = module.inputs[0], module.inputs[1]
+    pulse.type, switch.type = sign * 1, sign * 2
+    notified: list[str] = []
+    pulse.add_listener(lambda: notified.append("pulse"))
+    switch.add_listener(lambda: notified.append("switch"))
+    status = _zero_status()
+    status[MStatIdx.INP_1_8] = 0x03
+
+    apply_status(module, bytes(status))
+
+    assert pulse.value == 0
+    assert switch.value == 1
+    assert notified == ["switch"]
+
+
 # --------------------------------------------------------------------------- #
 # Status parsing — colour LEDs (unified: Touch + Mini both read RGB_MASK)      #
 # --------------------------------------------------------------------------- #

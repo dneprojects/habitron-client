@@ -164,3 +164,22 @@ def test_messages_with_a_wrong_token_raise() -> None:
 
     with pytest.raises(SeaError, match="ws:"):
         _run({}, scenario, token="wrong")
+
+
+class _TimeoutSession:
+    """A session whose WebSocket handshake times out."""
+
+    def ws_connect(self, *args: Any, **kwargs: Any) -> Any:
+        raise TimeoutError
+
+
+def test_messages_timeout_raises() -> None:
+    """A handshake timeout is wrapped as SeaError, so a listener can retry."""
+
+    async def main() -> None:
+        client = SeaClient(_TimeoutSession(), "127.0.0.1", 9, TOKEN)  # type: ignore[arg-type]
+        async for _message in client.messages():
+            pass
+
+    with pytest.raises(SeaError, match="ws:"):
+        asyncio.run(main())

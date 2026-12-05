@@ -54,6 +54,13 @@ def _set(member: BusMember, attr: str, value: object) -> None:
         member.notify()
 
 
+def _apply_input_levels(m: Module, inp_state: int) -> None:
+    """Set the polled level of switch inputs; pulse inputs keep their pushed code."""
+    for inp in m.inputs:
+        if inp.nmbr >= 0 and inp.type != 3 and abs(inp.type) != 1:
+            _set(inp, "value", int(bool(inp_state & (0x01 << inp.nmbr))))
+
+
 def _module_kind(typ: bytes) -> str:
     """Map a 2-byte module type code to a parser kind."""
     m0, m1 = typ[0], typ[1]
@@ -295,9 +302,7 @@ def _status_controller(m: Module, s: bytes) -> None:
             _set(cover, "tilt", int(s[MStatIdx.BLAD_POS + cm_idx]))
 
     inp_state = int.from_bytes(s[MStatIdx.INP_1_8 : MStatIdx.INP_1_8 + 3], "little")
-    for inp in m.inputs:
-        if inp.nmbr >= 0 and inp.type != 3:
-            _set(inp, "value", int(bool(inp_state & (0x01 << inp.nmbr))))
+    _apply_input_levels(m, inp_state)
 
     flags_state = int.from_bytes(s[MStatIdx.FLAG_LOC : MStatIdx.FLAG_LOC + 2], "little")
     for flg in m.flags:
@@ -328,9 +333,7 @@ def _status_mini(m: Module, s: bytes) -> None:
     _apply_color_leds(m, s)
 
     inp_state = int.from_bytes(s[MStatIdx.INP_1_8 : MStatIdx.INP_1_8 + 3], "little")
-    for inp in m.inputs:
-        if inp.nmbr >= 0:
-            _set(inp, "value", int(bool(inp_state & (0x01 << inp.nmbr))))
+    _apply_input_levels(m, inp_state)
 
     flags_state = int.from_bytes(s[MStatIdx.FLAG_LOC : MStatIdx.FLAG_LOC + 2], "little")
     for flg in m.flags:
@@ -369,9 +372,7 @@ def _status_dimm(m: Module, s: bytes) -> None:
 def _status_io2(m: Module, s: bytes) -> None:
     """Smart IO 2 status."""
     inp_state = int(s[MStatIdx.INP_1_8])
-    for inp in m.inputs:
-        if inp.nmbr >= 0:
-            _set(inp, "value", int(bool(inp_state & (0x01 << inp.nmbr))))
+    _apply_input_levels(m, inp_state)
     out_state = int(s[MStatIdx.OUT_1_8])
     for outpt in m.outputs:
         _set(outpt, "is_on", bool(out_state & (0x01 << outpt.nmbr)))
@@ -392,9 +393,7 @@ def _status_in(m: Module, s: bytes) -> None:
         5: MStatIdx.GEN_4,
     }
     inp_state = int(s[MStatIdx.INP_1_8])
-    for inp in m.inputs:
-        if inp.nmbr >= 0 and inp.type != 3:
-            _set(inp, "value", int(bool(inp_state & (0x01 << inp.nmbr))))
+    _apply_input_levels(m, inp_state)
     for anlgin in m.analogins:
         _set(anlgin, "value", int(s[ad_val_map[anlgin.nmbr]]))
     _set(m.diags[0], "value", s[MStatIdx.MODULE_STAT])
