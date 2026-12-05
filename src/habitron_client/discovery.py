@@ -1,13 +1,14 @@
-"""Network discovery and connectivity helpers for SmartHub hardware.
+"""Network discovery and connectivity helpers for the Smart Hub.
 
-Discovery uses the SmartHub UDP identification protocol (port 30718) over
-``asyncio`` datagram endpoints. DNS lookups go through the running loop so no
-call blocks the event loop.
+Discovery broadcasts ``habitron_discovery`` to UDP port 7777, which the Smart
+Hub app answers with JSON. DNS lookups go through the running loop so no call
+blocks the event loop.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import socket
 
@@ -16,16 +17,13 @@ from .exceptions import HabitronConnectionError, HabitronError
 
 _LOGGER = logging.getLogger(__name__)
 
-_DISCOVERY_PORT: int = 30718
-_DISCOVERY_TIMEOUT: float = 2.0
-_QUERY_TIMEOUT: float = 1.0
-_REQ_HEADER: bytes = b"\x00\x00\x00\xf6"
-_RESP_HEADER: bytes = b"\x00\x00\x00\xf7"
-_DESCRIPTOR_SIZE: int = 30
+_DISCOVERY_PORT: int = 7777
+_DISCOVERY_TIMEOUT: float = 3.0
+_DISCOVERY_MESSAGE: bytes = b"habitron_discovery"
 
 
 class _DiscoveryProtocol(asyncio.DatagramProtocol):
-    """Collects incoming identification datagrams into a queue."""
+    """Collects incoming discovery answers into a queue."""
 
     def __init__(self) -> None:
         self.queue: asyncio.Queue[tuple[bytes, tuple[str, int]]] = asyncio.Queue()
@@ -60,30 +58,27 @@ async def get_host_ip(host_name: str) -> str:
     return str(infos[0][4][0])
 
 
-def _parse_descriptor(data: bytes, ip: str) -> dict[str, str] | None:
-    """Parse an identification response, or return ``None`` if not one."""
-    if len(data) < _DESCRIPTOR_SIZE or data[0:4] != _RESP_HEADER or ip == "0.0.0.0":
+def _parse_answer(data: bytes) -> dict[str, str] | None:
+    """Parse a discovery answer, or return ``None`` if it is not one."""
+    try:
+        answer = json.loads(data)
+    except ValueError:
         return None
-    return {
-        "type": f"{chr(data[8])}-{chr(data[9])}",
-        "version": f"{data[7]}.{data[6]}.{data[5]}",
-        "serial": "".join(chr(data[i]) for i in range(20, 24)),
-        "mac": ":".join(f"{data[i]:02X}" for i in range(24, 30)),
-        "ip": ip,
-    }
+    if not isinstance(answer, dict) or "host" not in answer or "ip" not in answer:
+        return None
+    return {str(key): str(value) for key, value in answer.items()}
 
 
 async def discover_smarthubs(
     timeout: float = _DISCOVERY_TIMEOUT,
 ) -> list[dict[str, str]]:
-    """Discover SmartHub/SmartServer hardware on the local network."""
+    """Discover Smart Hubs on the local network; each answer has ``host`` and ``ip``."""
     loop = asyncio.get_running_loop()
-    # ``get_own_ip`` opens a socket, so keep it off the event loop.
-    own_ip = await loop.run_in_executor(None, get_own_ip)
     try:
         transport, protocol = await loop.create_datagram_endpoint(
             _DiscoveryProtocol,
-            local_addr=(own_ip, 0),
+            local_addr=("0.0.0.0", 0),
+            family=socket.AF_INET,
             allow_broadcast=True,
         )
     except OSError as exc:
@@ -91,63 +86,24 @@ async def discover_smarthubs(
     found: list[dict[str, str]] = []
     seen: set[str] = set()
     try:
-        transport.sendto(_REQ_HEADER, ("<broadcast>", _DISCOVERY_PORT))
+        transport.sendto(_DISCOVERY_MESSAGE, ("255.255.255.255", _DISCOVERY_PORT))
         deadline = loop.time() + timeout
         while True:
             remaining = deadline - loop.time()
             if remaining <= 0:
                 break
             try:
-                data, addr = await asyncio.wait_for(protocol.queue.get(), remaining)
+                data, _addr = await asyncio.wait_for(protocol.queue.get(), remaining)
             except TimeoutError:
                 break
-            info = _parse_descriptor(data, addr[0])
-            if info is not None and info["ip"] not in seen:
-                seen.add(info["ip"])
-                _LOGGER.info("SmartHub found at %s", info["ip"])
-                found.append(info)
+            answer = _parse_answer(data)
+            if answer is not None and answer["ip"] not in seen:
+                seen.add(answer["ip"])
+                _LOGGER.info("SmartHub found at %s", answer["ip"])
+                found.append(answer)
     finally:
         transport.close()
     return found
-
-
-async def query_smarthub(smhub_ip: str) -> dict[str, str]:
-    """Read the properties of a single identified SmartIP/SmartHub."""
-    loop = asyncio.get_running_loop()
-    try:
-        transport, protocol = await loop.create_datagram_endpoint(
-            _DiscoveryProtocol,
-            remote_addr=(smhub_ip, _DISCOVERY_PORT),
-        )
-    except OSError as exc:
-        raise HabitronConnectionError(
-            f"cannot reach {smhub_ip}:{_DISCOVERY_PORT}"
-        ) from exc
-    try:
-        transport.sendto(_REQ_HEADER)
-        try:
-            data, addr = await asyncio.wait_for(protocol.queue.get(), _QUERY_TIMEOUT)
-        except TimeoutError:
-            return {}
-    finally:
-        transport.close()
-
-    descriptor = _parse_descriptor(data, addr[0])
-    if descriptor is None:
-        return {}
-    mac_flat = descriptor["mac"].replace(":", "")
-    prefix = "SmartIP" if descriptor["type"] == "E-5" else "SmartHub"
-    info: dict[str, str] = {
-        "name": f"{prefix}_{mac_flat}",
-        "hostname": "",
-        **descriptor,
-    }
-    try:
-        host, _ = await loop.getnameinfo((descriptor["ip"], 0), socket.NI_NAMEREQD)
-        info["hostname"] = host.split(".")[0]
-    except (socket.gaierror, OSError):  # fmt: skip
-        info["hostname"] = ""
-    return info
 
 
 async def test_connection(host_name: str) -> tuple[bool, str]:
@@ -157,13 +113,14 @@ async def test_connection(host_name: str) -> tuple[bool, str]:
     try:
         await client.connect()
         resp = await client.check_comm_status()
-        conn_ok = resp.decode("iso8859-1").startswith("OK")
+        if not resp.decode("iso8859-1").startswith("OK"):
+            return False, ""
+        try:
+            info = await client.get_smhub_info()
+        except HabitronError:
+            return True, ""
+        return True, str(info["hardware"]["network"]["host"])
     except HabitronError:
         return False, ""
     finally:
         await client.close()
-
-    if not conn_ok:
-        return False, ""
-    info = await query_smarthub(host)
-    return True, info.get("name", "")

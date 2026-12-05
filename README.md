@@ -62,7 +62,7 @@ HabitronError                 (root)
 ```python
 from habitron_client import discover_smarthubs
 
-hubs = await discover_smarthubs()
+hubs = await discover_smarthubs()  # [{'host': ..., 'ip': ..., ...}]
 ```
 
 ## Development

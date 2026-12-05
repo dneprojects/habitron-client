@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.7.0 — 2026-12-05
+
+### Changed
+- `discover_smarthubs` finds Smart Hubs by the app's discovery (`habitron_discovery` on UDP port 7777); each answer has at least `host` and `ip`.
+- `test_connection` reads the hub name from the hub info.
+
+### Removed
+- The SmartIP discovery on UDP port 30718 and `query_smarthub`.
+
 ## 2.6.0 — 2026-12-02
 
 ### Added

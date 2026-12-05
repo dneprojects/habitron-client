@@ -25,7 +25,6 @@ from .discovery import (
     discover_smarthubs,
     get_host_ip,
     get_own_ip,
-    query_smarthub,
     test_connection,
 )
 from .ekey import (
@@ -134,6 +133,5 @@ __all__ = [
     "get_own_ip",
     "hub_mac_addresses",
     "normalise_mac",
-    "query_smarthub",
     "test_connection",
 ]
