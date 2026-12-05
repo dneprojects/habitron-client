@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.2 — 2026-12-05
 
 ### Fixed
 - The compact status of exactly 23 or 46 modules is no longer read as old 92-byte blocks: hubs up to 3.6.8 announce 92 bytes for 108-byte blocks, and the build failed with "incomplete module inventory". The block size now follows the length bytes, not the total length; a status whose length bytes fit no block size names no modules.
