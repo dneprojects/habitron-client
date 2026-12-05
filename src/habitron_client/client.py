@@ -36,6 +36,7 @@ from .exceptions import (
     HabitronConnectionError,
     HabitronProtocolError,
 )
+from .faults import parse_error_status
 from .model import HostDiagnostics
 
 _LOGGER = logging.getLogger(__name__)
@@ -307,6 +308,10 @@ class HabitronClient:
     async def get_error_status(self) -> bytes:
         """Get the error byte for each module."""
         return await self._send(const.GET_CURRENT_ERROR)
+
+    async def get_module_errors(self) -> dict[int, int]:
+        """Get the fault mask of each faulty module, keyed by module address."""
+        return parse_error_status(await self.get_error_status())
 
     async def get_module_definitions(self, mod_addr: int) -> bytes:
         """Get a module summary: names, commands, etc."""

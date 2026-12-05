@@ -43,7 +43,12 @@ from .exceptions import (
     HabitronProtocolError,
     HabitronTimeoutError,
 )
-from .faults import MODULE_FAULTS, ModuleFault, decode_module_faults
+from .faults import (
+    MODULE_FAULTS,
+    ModuleFault,
+    decode_module_faults,
+    parse_error_status,
+)
 from .model import (
     Area,
     BusMember,
@@ -133,5 +138,6 @@ __all__ = [
     "get_own_ip",
     "hub_mac_addresses",
     "normalise_mac",
+    "parse_error_status",
     "test_connection",
 ]

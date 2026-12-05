@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.4 — 2026-12-06
+
+### Added
+- `HabitronClient.get_module_errors()` and `parse_error_status()`: fault mask per faulty module from the router's error list.
+
 ## 2.7.3 — 2026-12-05
 
 ### Fixed

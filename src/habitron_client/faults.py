@@ -41,3 +41,15 @@ def decode_module_faults(mask: int) -> list[ModuleFault]:
     bit ``0x08`` and any bit outside :data:`MODULE_FAULTS` are ignored.
     """
     return [fault for bit, fault in MODULE_FAULTS.items() if mask & bit]
+
+
+def parse_error_status(resp: bytes) -> dict[int, int]:
+    """Return ``{module address: fault mask}`` from a ``GET_CURRENT_ERROR`` answer.
+
+    The answer is a count byte followed by (address, mask) pairs; a truncated
+    pair is dropped and a zero mask means no fault.
+    """
+    if not resp:
+        return {}
+    pairs = min(resp[0], (len(resp) - 1) // 2)
+    return {resp[1 + 2 * i]: resp[2 + 2 * i] for i in range(pairs) if resp[2 + 2 * i]}
