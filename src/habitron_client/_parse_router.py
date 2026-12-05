@@ -220,6 +220,27 @@ def apply_router_status(router: Router, status: bytes) -> None:
         _set(router.states[1], "value", int(router.mirror_started))
 
 
+def _block_stride(sys_status: bytes) -> int | None:
+    """Return the real block size of a compact status, or None if unknown.
+
+    Hubs up to 3.6.8 announce 92 bytes per block but send 108 (the RGB block
+    was added without raising the length byte), while hubs before the RGB
+    block really send 92. Divisibility cannot tell them apart: 23 extended
+    blocks (2484 bytes) also divide by 92. A stride is taken only when every
+    block it yields starts with the length byte, the extended size first.
+    """
+    blk_len = sys_status[MStatIdx.BYTE_COUNT]
+    if blk_len == 0:
+        return None
+    strides = (MStatIdx.END, blk_len) if blk_len < MStatIdx.END else (blk_len,)
+    for stride in strides:
+        if len(sys_status) % stride == 0 and all(
+            sys_status[i] == blk_len for i in range(0, len(sys_status), stride)
+        ):
+            return stride
+    return None
+
+
 def pad_sys_status(sys_status: bytes) -> bytes:
     """Zero-pad each compact-status block up to ``MStatIdx.END`` bytes.
 
@@ -228,15 +249,13 @@ def pad_sys_status(sys_status: bytes) -> bytes:
     """
     if not sys_status:
         return sys_status
-    blk_len = sys_status[MStatIdx.BYTE_COUNT]
-    if blk_len == 0 or len(sys_status) % blk_len != 0:
-        return sys_status  # unknown layout -> pass through
-    if blk_len >= MStatIdx.END:
-        return sys_status  # already at (or beyond) target length
-    no_mods = len(sys_status) // blk_len
-    pad = b"\x00" * (MStatIdx.END - blk_len)
+    stride = _block_stride(sys_status)
+    if stride is None or stride >= MStatIdx.END:
+        return sys_status  # unknown layout, or already at the target length
+    no_mods = len(sys_status) // stride
+    pad = b"\x00" * (MStatIdx.END - stride)
     return b"".join(
-        sys_status[i * blk_len : (i + 1) * blk_len] + pad for i in range(no_mods)
+        sys_status[i * stride : (i + 1) * stride] + pad for i in range(no_mods)
     )
 
 
@@ -251,8 +270,11 @@ def status_addresses(sys_status: bytes) -> set[int]:
     it would invent modules that do not exist. Such a status names nothing
     rather than something wrong -- a caller weighing it as evidence has to be
     able to trust what comes back. A status cut short *between* blocks stays
-    readable and simply names fewer modules, which is a subset and safe.
+    readable and simply names fewer modules, which is a subset and safe. A
+    status whose length bytes fit no block size names nothing either.
     """
+    if not sys_status or _block_stride(sys_status) is None:
+        return set()
     padded = pad_sys_status(sys_status)
     block_len = MStatIdx.END
     if not padded or len(padded) % block_len:
