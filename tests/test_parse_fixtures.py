@@ -529,6 +529,27 @@ def test_router_definitions_parse_smr_layout() -> None:
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.parametrize(
+    ("err_system", "sys_ok"),
+    [
+        pytest.param(FALSE_VAL, True, id="explicit-ok"),
+        pytest.param(TRUE_VAL, False, id="explicit-fault"),
+        pytest.param(0x00, True, id="unset"),
+        pytest.param(0x01, True, id="other-value"),
+    ],
+)
+def test_router_system_fault_only_on_an_explicit_flag(
+    err_system: int, sys_ok: bool
+) -> None:
+    """Only TRUE_VAL marks a system fault."""
+    rt = build_router(b_uid="ROUTER-1")
+    status = bytearray(b"\x00" * 60)
+    status[RoutIdx.ERR_SYSTEM] = err_system
+    apply_router_status(rt, bytes(status))
+    assert rt.sys_ok is sys_ok
+    assert rt.states[0].value == int(sys_ok)
+
+
 def test_router_status_writes_flag_and_state_values() -> None:
     """FLAG_GLOB drives flag values; system/mirror bytes drive the states."""
     rt = build_router(b_uid="ROUTER-1")

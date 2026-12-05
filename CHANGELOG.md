@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.3 — 2026-12-05
+
+### Fixed
+- The router reports a system fault only on an explicit fault flag; other values no longer count as a fault.
+
 ## 2.7.2 — 2026-12-05
 
 ### Fixed

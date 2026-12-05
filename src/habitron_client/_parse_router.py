@@ -12,7 +12,6 @@ from __future__ import annotations
 import logging
 
 from ._indices import (
-    FALSE_VAL,
     MODULE_CODES,
     TRUE_VAL,
     MStatIdx,
@@ -204,7 +203,8 @@ def apply_router_status(router: Router, status: bytes) -> None:
 
     prev_mirror = router.mirror_started
     prev_rebooted = router.rebooted
-    router.sys_ok = status[RoutIdx.ERR_SYSTEM] == FALSE_VAL
+    # Only an explicit 'J' is a fault; hubs leave other values in this byte.
+    router.sys_ok = status[RoutIdx.ERR_SYSTEM] != TRUE_VAL
     router.mirror_started = status[RoutIdx.MIRROR_STARTED] == TRUE_VAL
     router.rebooted = int(status[RoutIdx.REBOOTED]) != 0
     if prev_mirror and not router.mirror_started:
