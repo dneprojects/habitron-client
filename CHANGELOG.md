@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `Module.mod_type` carries the product names: Smart Controller Compact, XL-2 (IO II), Smart Out R/R-1/R-2/T, Smart Dim/-1/-2, Smart IO Mini, Smart In 24/24-1/230, Smart Com E/G/M. Label and status parsing reads the type code, not the name.
+
 ## 2.7.4 — 2026-12-06
 
 ### Added

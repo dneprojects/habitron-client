@@ -89,6 +89,11 @@ def _module_kind(typ: bytes) -> str:
     return "generic"
 
 
+def _is_controller(typ: bytes) -> bool:
+    """Return True for every Smart Controller: XL, Touch and Compact."""
+    return _module_kind(typ) in ("controller", "mini")
+
+
 def _base_diags() -> list[Diagnostic]:
     """Default diagnostics list shared by most modules: the status member.
 
@@ -248,7 +253,7 @@ def _apply_color_leds(m: Module, s: bytes) -> None:
     """Apply colour-LED on/off + colour from the status RGB mask.
 
     Shared by every module that carries colour LEDs (Smart Controller Touch,
-    Smart Controller Mini). A no-op for modules without any — the loop has
+    Smart Controller Compact). A no-op for modules without any — the loop has
     nothing to iterate.
     """
     cled_state = s[MStatIdx.RGB_MASK]
@@ -319,7 +324,7 @@ def _status_controller(m: Module, s: bytes) -> None:
 
 
 def _status_mini(m: Module, s: bytes) -> None:
-    """Smart Controller Mini status."""
+    """Smart Controller Compact status."""
     _set(m.sensors[0], "value", int(s[MStatIdx.MOV]))
     _set(m.sensors[1], "value", _u16(s, MStatIdx.TEMP_ROOM) / 10)
     _set(m.sensors[2], "value", int(s[MStatIdx.LUM]) * 10)
@@ -357,7 +362,7 @@ def _status_out(m: Module, s: bytes) -> None:
 
 
 def _status_dimm(m: Module, s: bytes) -> None:
-    """Smart Dimm status."""
+    """Smart Dim status."""
     out_state = int(s[MStatIdx.OUT_1_8])
     for outpt in m.outputs:
         _set(outpt, "is_on", bool(out_state & (0x01 << outpt.nmbr)))
@@ -370,7 +375,7 @@ def _status_dimm(m: Module, s: bytes) -> None:
 
 
 def _status_io2(m: Module, s: bytes) -> None:
-    """Smart IO 2 status."""
+    """Smart IO Mini status."""
     inp_state = int(s[MStatIdx.INP_1_8])
     _apply_input_levels(m, inp_state)
     out_state = int(s[MStatIdx.OUT_1_8])
@@ -519,14 +524,14 @@ def parse_definitions(
     _set_default_names(module.inputs, "Inp", name_prefix)
     _set_default_names(module.outputs, "Out", name_prefix)
 
-    if module.mod_type == "Smart Controller Mini":
+    if _module_kind(module.typ) == "mini":
         if module.color_leds:
             module.color_leds[0].name = "Ambient"
         return True
-    if module.mod_type[:16] == "Smart Controller":
+    if _module_kind(module.typ) == "controller":
         _make_dimmer(module, 0, 10)
         _make_dimmer(module, 1, 11)
-    elif module.typ in (b"\x0a\x14", b"\x0a\x15", b"\x0a\x16"):  # Smart Dimm
+    elif module.typ in (b"\x0a\x14", b"\x0a\x15", b"\x0a\x16"):  # Smart Dim
         for i in range(4):
             _make_dimmer(module, i, i)
     return True
@@ -582,7 +587,7 @@ def _process_message_label(
         # same arg_code. Keeping only the german set yields one entry per
         # message id, as the descriptor path above already does.
         return
-    if module.mod_type == "Smart GSM":
+    if _module_kind(module.typ) == "gsm":
         module.gsm_numbers.append(HbtnCommand(name=text, nmbr=arg_code))
     else:
         module.messages.append(HbtnCommand(name=text, nmbr=arg_code))
@@ -595,7 +600,7 @@ def _process_descriptor_label(
     try:
         if arg_code == 136:  # module area -- every module carries one
             module.area = line[1]
-        elif module.mod_type == "Smart GSM" and int(line[4]) == 1:
+        elif _module_kind(module.typ) == "gsm" and int(line[4]) == 1:
             # A GSM module keeps its messages here rather than in the type-254
             # lines, which carry its phone numbers. The branch is broad -- it
             # takes every remaining descriptor line -- so anything a GSM module
@@ -633,7 +638,7 @@ def _process_descriptor_label(
             module.vis_commands.append(
                 HbtnCommand(name=text[2:], nmbr=ord(text[1]) * 256 + ord(text[0]))
             )
-        elif module.mod_type[0:9] == "Smart Out":  # outputs in Out modules
+        elif _module_kind(module.typ) == "out":  # outputs in Out modules
             out = module.outputs[arg_code - 60]
             out.name = text
             out.type = 1
@@ -654,7 +659,7 @@ def _process_descriptor_label(
 
 def _set_led_label(module: Module, arg_code: int, text: str) -> None:
     """arg_code 18..26: LED / colour-LED name."""
-    if module.mod_type == "Smart Controller Mini":
+    if _module_kind(module.typ) == "mini":
         module.color_leds[arg_code - 17].name = text
     else:
         module.leds[arg_code - 17].name = text
@@ -662,7 +667,7 @@ def _set_led_label(module: Module, arg_code: int, text: str) -> None:
 
 def _set_input_label(module: Module, arg_code: int, text: str, line: bytes) -> None:
     """arg_code 40..50: input button labels."""
-    if module.mod_type == "Smart Controller Mini":
+    if _module_kind(module.typ) == "mini":
         if 44 <= arg_code < 48:
             inp = module.inputs[arg_code - 42]
             inp.name = text
@@ -681,7 +686,7 @@ def _set_analog_input_label(
     module: Module, arg_code: int, text: str, line: bytes
 ) -> None:
     """arg_code 50..52: analogue-input labels (Smart Controller only)."""
-    if module.mod_type[:16] == "Smart Controller":
+    if _is_controller(module.typ):
         anlg = module.analogins[arg_code - 50]
         anlg.name = text
         anlg.area = line[1]
@@ -746,7 +751,7 @@ def parse_settings(module: Module, settings: bytes) -> bool:
 
     for c_idx in range(len(module.covers)):
         cm_idx = c_idx
-        if module.mod_type[:16] == "Smart Controller":
+        if _is_controller(module.typ):
             cm_idx -= 2
             if cm_idx < 0:
                 cm_idx += 5

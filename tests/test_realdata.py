@@ -5,7 +5,7 @@ installation: the exact push events the modules' firmware sent, and the colour
 values the status parser produced. They lock the handling against what the real
 devices actually emit — the area the 2.0.x event/colour-LED rework touched.
 
-The colour-LED material comes from a **Smart Controller Mini** (module 9); the
+The colour-LED material comes from a **Smart Controller Compact** (module 9); the
 module-scoped event tuples below cover every other event type seen on the bus
 (buttons, switches, outputs, covers, blinds, dimmers, flags, mode) keyed to the
 module that emitted them.
@@ -25,10 +25,10 @@ _MINI_TYP = b"\x32\x01"
 # a module's bus address is ``100 + mod_id`` — the id its events arrive with.
 _REAL_TYPES = {
     "xl2": b"\x01\x02",  # Smart Controller XL-2    (mod 2)
-    "dimm2": b"\x0a\x16",  # Smart Dimm-2           (mod 3)
-    "in24": b"\x0b\x1f",  # Smart In 8/24V-1        (mod 4)
-    "out8r": b"\x0a\x32",  # Smart Out 8/R-1        (mod 7)
-    "mini": _MINI_TYP,  # Smart Controller Mini     (mod 9)
+    "dimm2": b"\x0a\x16",  # Smart Dim-2           (mod 3)
+    "in24": b"\x0b\x1f",  # Smart In 24-1        (mod 4)
+    "out8r": b"\x0a\x32",  # Smart Out R-1        (mod 7)
+    "mini": _MINI_TYP,  # Smart Controller Compact     (mod 9)
     "touch": b"\x01\x04",  # Smart Controller Touch (mod 10)
 }
 
@@ -154,7 +154,7 @@ def test_real_button_events(kind: str, mod_id: int, btn: int, code: int) -> None
     assert module.inputs[btn - 1].value == expected
 
 
-# SWITCH (event 2): a real on/off from a Smart In 8/24V-1 input.
+# SWITCH (event 2): a real on/off from a Smart In 24-1 input.
 _REAL_SWITCH_EVENTS = [("in24", 4, 1, 0), ("in24", 4, 1, 1)]
 
 
@@ -213,7 +213,7 @@ def test_real_blind_tilt_event() -> None:
     assert module.covers[0].tilt == 45
 
 
-# DIM_VAL (event 6): a real Smart Dimm-2 brightness update.
+# DIM_VAL (event 6): a real Smart Dim-2 brightness update.
 _REAL_DIM_EVENTS = [("dimm2", 3, 0, 46), ("dimm2", 3, 0, 79)]
 
 

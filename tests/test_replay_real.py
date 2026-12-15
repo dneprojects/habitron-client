@@ -111,13 +111,13 @@ def test_replay_builds_well_formed_model() -> None:
 _EXPECTED_TYPES = {
     1: "Smart Detect 360",
     2: "Smart Controller XL-2",
-    3: "Smart Dimm-2",
-    4: "Smart In 8/24V-1",
-    5: "Smart GSM",
-    6: "Smart In 8/230V",
-    7: "Smart Out 8/R-1",
-    8: "Fanekey",
-    9: "Smart Controller Mini",
+    3: "Smart Dim-2",
+    4: "Smart In 24-1",
+    5: "Smart Com G",
+    6: "Smart In 230",
+    7: "Smart Out R-1",
+    8: "Smart Com E",
+    9: "Smart Controller Compact",
     10: "Smart Controller Touch",
     13: "Smart Nature",
 }
@@ -141,11 +141,11 @@ def test_replay_autodetects_expected_devices() -> None:
 
     # Feature autodetect from the settings blocks: covers, analog inputs, fingers.
     assert _covers(2) == 3  # XL-2
-    assert _covers(7) == 2  # Out 8/R-1
+    assert _covers(7) == 2  # Out R-1
     assert _covers(10) == 4  # Touch
-    assert len(by_addr[4].analogins) == 6  # In 8/24V-1
+    assert len(by_addr[4].analogins) == 6  # In 24-1
     assert len(by_addr[10].analogins) == 2  # Touch
-    assert len(by_addr[8].fingers) == 1  # Fanekey
+    assert len(by_addr[8].fingers) == 1  # Smart Com E
 
     # The analog-output backing slot stays hidden (#7): controllers expose their
     # analog out as a number, never as a switchable output (type -10, not -1).

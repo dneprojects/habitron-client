@@ -12,6 +12,7 @@ import pytest
 
 from habitron_client._indices import (
     FALSE_VAL,
+    MODULE_CODES,
     TRUE_VAL,
     MSetIdx,
     MStatIdx,
@@ -101,7 +102,7 @@ def test_power_temperature_member_is_diags_one(typ: bytes) -> None:
 
 def test_controller_status_writes_cover_position_and_tilt() -> None:
     """SC cover at nmbr=0 pulls position/tilt from the +5 remapped slot."""
-    sc = _module(b"\x01\x03", "SC LE2")
+    sc = _module(b"\x01\x03", "SC IO II")
     sc.covers[0] = Cover(name="Sh 0", nmbr=0, type=1)
     status = _zero_status()
     status[MStatIdx.ROLL_POS + 3] = 50  # cm_idx 0 - 2 + 5 = 3
@@ -113,7 +114,7 @@ def test_controller_status_writes_cover_position_and_tilt() -> None:
 
 def test_out_status_writes_cover_position_and_tilt() -> None:
     """Smart Out cover at nmbr=0 reads ROLL_POS/BLAD_POS directly."""
-    out = _module(b"\x0a\x01", "Out 8/R")
+    out = _module(b"\x0a\x01", "Out R")
     out.covers[0] = Cover(name="Sh 0", nmbr=0, type=1)
     status = _zero_status()
     status[MStatIdx.ROLL_POS + 0] = 80
@@ -124,8 +125,8 @@ def test_out_status_writes_cover_position_and_tilt() -> None:
 
 
 def test_io2_status_writes_cover_position_and_tilt() -> None:
-    """Smart IO 2 cover reads the ROLL_POS-1/BLAD_POS-1 slot."""
-    io = _module(b"\x0a\x1e", "IO 2")
+    """Smart IO Mini cover reads the ROLL_POS-1/BLAD_POS-1 slot."""
+    io = _module(b"\x0a\x1e", "IO Mini")
     io.covers[0] = Cover(name="Sh 0", nmbr=0, type=1)
     status = _zero_status()
     status[MStatIdx.ROLL_POS - 1] = 60
@@ -142,7 +143,7 @@ def test_io2_status_writes_cover_position_and_tilt() -> None:
 
 def test_controller_status_sets_flag_value_from_bit() -> None:
     """A flag whose bit (nmbr-1) is set in FLAG_LOC ends up value 1."""
-    sc = _module(b"\x01\x03", "SC LE2")
+    sc = _module(b"\x01\x03", "SC IO II")
     sc.flags = [Flag(name="flg", nmbr=1, idx=0, type=1, value=0)]
     status = _zero_status()
     status[MStatIdx.FLAG_LOC] = 0x01  # bit 0
@@ -218,7 +219,7 @@ def test_touch_status_color_leds_from_rgb_mask() -> None:
 
 
 def test_input_status_walks_six_analog_inputs() -> None:
-    """A Smart In 8/24V-1 maps AD_1/AD_2/GEN_1..4 to its six analog inputs."""
+    """A Smart In 24-1 maps AD_1/AD_2/GEN_1..4 to its six analog inputs."""
     inp = _module(b"\x0b\x1f", "In 16/24V")
     assert len(inp.analogins) == 6
     status = _zero_status()
@@ -333,7 +334,7 @@ def test_status_seeds_notavailable_counter_when_none_present() -> None:
 
 def test_settings_parses_versions_and_climate_fields() -> None:
     """A space-padded settings block yields hw/sw version + climate fields."""
-    sc = _module(b"\x01\x03", "SC LE2")
+    sc = _module(b"\x01\x03", "SC IO II")
     resp = bytearray(b" " * 256)
     hw = b"HW-1.2.3"
     sw = b"SW-2.3.4"
@@ -350,7 +351,7 @@ def test_settings_parses_versions_and_climate_fields() -> None:
 
 def test_settings_marks_shutter_outputs_when_flag_set() -> None:
     """A SHUTTER_STAT bit promotes the matching cover and disables its outputs."""
-    sc = _module(b"\x01\x03", "SC LE2")
+    sc = _module(b"\x01\x03", "SC IO II")
     resp = bytearray(b"\x00" * 256)
     resp[MSetIdx.SHUTTER_STAT] = 0x01  # cm_idx 0 → c_idx 2 in the SC remap
     assert parse_settings(sc, bytes(resp)) is True
@@ -381,7 +382,7 @@ def test_gsm_area_label_is_not_a_message() -> None:
     show up as a phantom entry in the module's message list.
     """
     gsm = Module(
-        uid="MOD-GSM", addr=5, typ=b"\x1e\x03", name="GSM", mod_type="Smart GSM"
+        uid="MOD-GSM", addr=5, typ=b"\x1e\x03", name="GSM", mod_type="Smart Com G"
     )
     lines = [
         _name_line(255, 4, 136, b"Hallway"),  # module area, not a message
@@ -392,6 +393,45 @@ def test_gsm_area_label_is_not_a_message() -> None:
     assert [(m.nmbr, m.name) for m in gsm.messages] == [(3, "Alarm")]
 
 
+def test_labels_follow_the_type_code_not_the_name() -> None:
+    """Label routing reads the type code, so a renamed type changes nothing."""
+    gsm = Module(uid="MOD-GSM", addr=5, typ=b"\x1e\x03", name="GSM", mod_type="X")
+    lines = [_name_line(254, 0, 2, b"+49 170 1234567")]
+    assert parse_definitions(gsm, _names_response(lines)) is True
+    assert [(n.nmbr, n.name) for n in gsm.gsm_numbers] == [(2, "+49 170 1234567")]
+    assert gsm.messages == []
+
+
+def test_module_types_carry_product_names() -> None:
+    """Every known type code maps to its product name."""
+    assert MODULE_CODES == {
+        b"\x01\x01": "Smart Controller XL-1",
+        b"\x01\x02": "Smart Controller XL-2",
+        b"\x01\x03": "Smart Controller XL-2 (IO II)",
+        b"\x01\x04": "Smart Controller Touch",
+        b"\x0a\x01": "Smart Out R",
+        b"\x0a\x02": "Smart Out T",
+        b"\x0a\x14": "Smart Dim",
+        b"\x0a\x15": "Smart Dim-1",
+        b"\x0a\x16": "Smart Dim-2",
+        b"\x0a\x1e": "Smart IO Mini",
+        b"\x0a\x32": "Smart Out R-1",
+        b"\x0a\x33": "Smart Out R-2",
+        b"\x0b\x1e": "Smart In 24",
+        b"\x0b\x1f": "Smart In 24-1",
+        b"\x0b\x01": "Smart In 230",
+        b"\x14\x01": "Smart Nature",
+        b"\x1e\x01": "Smart Com E",
+        b"\x1e\x03": "Smart Com G",
+        b"\x1e\x04": "Smart Com M",
+        b"\x32\x01": "Smart Controller Compact",
+        b"\x32\x28": "Smart Sensor",
+        b"\x50\x64": "Smart Detect 180",
+        b"\x50\x65": "Smart Detect 360",
+        b"\x50\x66": "Smart Detect 180-2",
+    }
+
+
 def _names_response(lines: list[bytes]) -> bytes:
     """Wrap label lines in the (non-SC) definitions header."""
     header = bytes([0, 0, 0, len(lines) & 0xFF, (len(lines) >> 8) & 0xFF, 0, 0])
@@ -400,7 +440,7 @@ def _names_response(lines: list[bytes]) -> bytes:
 
 def test_definitions_route_labels_to_members() -> None:
     """A crafted definitions block lands each label in the right bucket."""
-    sc = _module(b"\x01\x03", "SC LE2")
+    sc = _module(b"\x01\x03", "SC IO II")
     lines = [
         _name_line(255, 3, 40, b"In 9"),  # input label → inputs[40-32]=inputs[8]
         _name_line(255, 0, 120, b"Flag 1"),  # flag → flags[].nmbr = 120-119 = 1
@@ -573,7 +613,7 @@ def test_router_status_writes_flag_and_state_values() -> None:
 
 def test_module_inventory_builds_known_modules_only() -> None:
     """The inventory factory builds known module types and skips the rest."""
-    # raddr=5, type Smart Out 8/R, name "Out"
+    # raddr=5, type Smart Out R, name "Out"
     resp = bytes([5]) + b"\x0a\x01" + bytes([3]) + b"Out"
     mods, seen = parse_module_inventory(resp, b_uid="b1", module_grp=[0, 0, 0, 0, 7])
     assert len(mods) == 1
@@ -582,7 +622,7 @@ def test_module_inventory_builds_known_modules_only() -> None:
     assert 5 in seen
     assert mods[0].addr == 5
     assert mods[0].group == 7
-    assert mods[0].mod_type == "Smart Out 8/R"
+    assert mods[0].mod_type == "Smart Out R"
 
 
 def test_distribute_status_applies_block_to_addressed_module() -> None:

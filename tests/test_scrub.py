@@ -33,7 +33,7 @@ def test_scrub_inventory_keeps_type_drops_name() -> None:
     mods, _seen = parse_module_inventory(
         scrubbed, b_uid="b1", module_grp=[0, 0, 0, 0, 7]
     )
-    assert mods[0].mod_type == "Smart Out 8/R"  # type bytes preserved
+    assert mods[0].mod_type == "Smart Out R"  # type bytes preserved
     assert mods[0].addr == 5
     assert mods[0].name == "xxx"  # name anonymised
 
