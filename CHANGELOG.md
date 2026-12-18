@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.0 — 2026-12-18
+
+### Added
+- `send_network_info(entry_id=...)` passes the config entry id to the hub, so the hub can have Home Assistant reload the integration; an app hub also gets it without a token.
+
 ## 2.8.0 — 2026-12-16
 
 ### Changed
