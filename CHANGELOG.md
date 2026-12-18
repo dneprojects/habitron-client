@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.10.0 — 2026-12-18
+
+### Added
+- `decode_press()` and `Finger.access`: outcome of an ekey press (`granted`, `user_disabled`, `finger_disabled`, `unknown`).
+- Module and member queries instead of bus codes: `Module.is_controller`, `is_touch`, `is_ekey`, `is_gsm`, `has_display`, `has_color_leds`, `climate_units`, `climate_dual`, `climate_mode`, `switchable_leds`, `climate_sensor()`, `climate_setvalue()`, `dimmer_of()`, `cover_outputs()`, `shutter_number()`; `is_pulse`, `is_switch`, `is_analog`, `is_dimmable`, `is_analog_output`, `is_configured`, `has_tilt`, `is_counter`, `is_active`, `is_true`, `is_white`, `is_ambient`, `corner`, `is_disabled`, `Health.is_unreachable`.
+- `decode_daytime()`, `decode_alarm()`, `decode_group_mode()` with `GROUP_MODES`, and `decode_climate_mode()` with `CLIMATE_MODES`, `CLIMATE_SINGLE`, `CLIMATE_DUAL`.
+- `HabitronClient.restart_all_modules()`.
+
+### Fixed
+- An ekey finger that is not released for its user no longer shows as a disabled user with a negative finger number.
+
+### Removed
+- `DISABLED_SUFFIX` and `USER_ERROR`; the ekey identity is never negative.
+
 ## 2.9.0 — 2026-12-18
 
 ### Added
