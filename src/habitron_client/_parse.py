@@ -19,6 +19,7 @@ import logging
 from collections.abc import Sequence
 
 from ._indices import MODULE_CODES, MSetIdx, MStatIdx
+from .ekey import decode_press
 from .exceptions import HabitronProtocolError
 from .model import (
     BusMember,
@@ -442,13 +443,18 @@ def _status_sensor(m: Module, s: bytes) -> None:
 
 def _status_ekey(m: Module, s: bytes) -> None:
     """Smart eKey status."""
-    id_val = int(s[MStatIdx.KEY_ID])
-    fin_val = int(s[MStatIdx.KEY_ID + 1])
-    if fin_val > 10:
-        id_val *= -1  # disable
-        fin_val -= 128
-    _set(m.sensors[0], "value", id_val)
-    _set(m.sensors[1], "value", fin_val)
+    press = decode_press(s[MStatIdx.KEY_ID], s[MStatIdx.KEY_ID + 1])
+    finger = m.fingers[0]
+    access_changed = finger.access != press.access
+    # Set quietly: listeners of the finger member treat a notify as a press.
+    finger.user, finger.value, finger.access = press.user, press.finger, press.access
+    _set(m.sensors[1], "value", press.finger)
+    if access_changed:
+        # Consumers read ``access`` when the identity sensor fires.
+        m.sensors[0].value = press.user
+        m.sensors[0].notify()
+    else:
+        _set(m.sensors[0], "value", press.user)
     _set(m.diags[0], "value", s[MStatIdx.MODULE_STAT])
 
 

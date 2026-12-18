@@ -28,11 +28,16 @@ from .discovery import (
     test_connection,
 )
 from .ekey import (
-    DISABLED_SUFFIX,
+    ACCESS_FINGER_DISABLED,
+    ACCESS_GRANTED,
+    ACCESS_KEYS,
+    ACCESS_UNKNOWN,
+    ACCESS_USER_DISABLED,
     FINGER_KEYS,
-    USER_ERROR,
     USER_UNKNOWN,
+    EkeyPress,
     decode_finger,
+    decode_press,
     decode_user,
 )
 from .exceptions import (
@@ -80,14 +85,17 @@ except PackageNotFoundError:  # pragma: no cover - only during local source runs
     __version__ = "0.0.0"
 
 __all__ = [
-    "DISABLED_SUFFIX",
+    "ACCESS_FINGER_DISABLED",
+    "ACCESS_GRANTED",
+    "ACCESS_KEYS",
+    "ACCESS_UNKNOWN",
+    "ACCESS_USER_DISABLED",
     "FINGER_KEYS",
     "GROUP_MODE_ALARM_OFF",
     "GROUP_MODE_ALARM_ON",
     "GROUP_MODE_DAY",
     "GROUP_MODE_NIGHT",
     "MODULE_FAULTS",
-    "USER_ERROR",
     "USER_UNKNOWN",
     "Area",
     "BusMember",
@@ -96,6 +104,7 @@ __all__ = [
     "Cover",
     "Diagnostic",
     "Dimmer",
+    "EkeyPress",
     "Finger",
     "Flag",
     "HabitronAuthError",
@@ -131,6 +140,7 @@ __all__ = [
     "check_crc",
     "decode_finger",
     "decode_module_faults",
+    "decode_press",
     "decode_user",
     "discover_smarthubs",
     "format_block_output",

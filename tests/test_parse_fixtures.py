@@ -294,15 +294,43 @@ def test_sensor_status_decodes_negative_temperature() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_ekey_status_decodes_disabled_user() -> None:
-    """A finger value > 10 negates the user id and subtracts 128."""
+@pytest.mark.parametrize(
+    ("finger_raw", "finger", "access"),
+    [
+        pytest.param(0x04, 4, "granted", id="granted"),
+        pytest.param(0x84, 4, "user_disabled", id="user disabled"),
+        pytest.param(0x42, 2, "finger_disabled", id="finger not released"),
+    ],
+)
+def test_ekey_status_splits_the_disabled_bits(
+    finger_raw: int, finger: int, access: str
+) -> None:
+    """The poll fills the same members as the push event, without a press."""
+    ek = _module(b"\x1e\x01", "ekey")
+    pressed: list[bool] = []
+    ek.fingers[0].add_listener(lambda: pressed.append(True))
+    status = _zero_status()
+    status[MStatIdx.KEY_ID] = 5
+    status[MStatIdx.KEY_ID + 1] = finger_raw
+    apply_status(ek, bytes(status))
+    assert (ek.sensors[0].value, ek.sensors[1].value) == (5, finger)
+    assert (ek.fingers[0].user, ek.fingers[0].access) == (5, access)
+    assert pressed == []
+
+
+def test_ekey_status_reports_a_changed_outcome_of_the_same_press() -> None:
+    """Identity and finger unchanged, outcome changed: the identity sensor fires."""
     ek = _module(b"\x1e\x01", "ekey")
     status = _zero_status()
-    status[MStatIdx.KEY_ID] = 5  # user id
-    status[MStatIdx.KEY_ID + 1] = 140  # finger > 10 → disabled encoding
+    status[MStatIdx.KEY_ID] = 5
+    status[MStatIdx.KEY_ID + 1] = 0x02
     apply_status(ek, bytes(status))
-    assert ek.sensors[0].value == -5
-    assert ek.sensors[1].value == 12
+    fired: list[bool] = []
+    ek.sensors[0].add_listener(lambda: fired.append(True))
+    status[MStatIdx.KEY_ID + 1] = 0x42
+    apply_status(ek, bytes(status))
+    assert fired == [True]
+    assert ek.fingers[0].access == "finger_disabled"
 
 
 # --------------------------------------------------------------------------- #

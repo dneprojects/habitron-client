@@ -17,6 +17,7 @@ import logging
 import math
 
 from ._indices import HaEvents
+from .ekey import decode_press
 from .model import Module, Router
 
 _LOGGER = logging.getLogger(__name__)
@@ -138,17 +139,17 @@ def _apply_module_event(
             cled.is_on = bool(arg2)
         cled.notify()
     elif evnt == HaEvents.FINGER:
-        module.sensors[0].value = arg1 if arg2 <= 10 else arg1 * -1
+        # Same members as the poll parser ``_status_ekey`` fills.
+        press = decode_press(arg1, arg2)
+        finger = module.fingers[0]
+        finger.user = press.user
+        finger.value = press.finger
+        finger.access = press.access
+        module.sensors[0].value = press.user
         module.sensors[0].notify()
-        # Mirror the normalized finger number into ``sensors[1]`` -- the member
-        # the poll parser ``_status_ekey`` fills -- so poll and event feed the
-        # same source. ``arg2`` uses the raw encoding (>10 means the "disabled"
-        # bit is set), matching the poll's ``fin_val -= 128``.
-        module.sensors[1].value = arg2 if arg2 <= 10 else arg2 - 128
+        module.sensors[1].value = press.finger
         module.sensors[1].notify()
-        module.fingers[0].user = arg1  # raw user id
-        module.fingers[0].value = arg2  # raw finger number
-        module.fingers[0].notify()
+        finger.notify()
     elif evnt == HaEvents.DIM_VAL:
         module.dimmers[arg1].brightness = arg2
         module.dimmers[arg1].notify()

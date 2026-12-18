@@ -5,6 +5,8 @@ event server updates the matching member and fires its listeners. These exercise
 every event branch and assert both the new value and that the member notified.
 """
 
+import pytest
+
 from habitron_client._events import apply_event
 from habitron_client._indices import HaEvents
 from habitron_client._parse import build_module
@@ -141,23 +143,31 @@ def test_finger_event_sets_identifier_and_finger() -> None:
     rt = _router_with(ek)
     sens_fired = _fired(ek.sensors[0])
     fin_fired = _fired(ek.fingers[0])
-    apply_event(rt, 5, HaEvents.FINGER, 7, 3)  # arg2 <= 10 → positive id
-    assert ek.sensors[0].value == 7
-    assert ek.sensors[1].value == 3
-    assert ek.fingers[0].user == 7
-    assert ek.fingers[0].value == 3
+    apply_event(rt, 5, HaEvents.FINGER, 7, 3)
+    assert (ek.sensors[0].value, ek.sensors[1].value) == (7, 3)
+    assert (ek.fingers[0].user, ek.fingers[0].value) == (7, 3)
+    assert ek.fingers[0].access == "granted"
     assert sens_fired[0]
     assert fin_fired[0]
 
 
-def test_finger_event_disabled_user_negates_id() -> None:
+@pytest.mark.parametrize(
+    ("finger_raw", "finger", "access"),
+    [
+        pytest.param(0x83, 3, "user_disabled", id="user disabled"),
+        pytest.param(0x42, 2, "finger_disabled", id="finger not released"),
+    ],
+)
+def test_finger_event_splits_the_disabled_bits(
+    finger_raw: int, finger: int, access: str
+) -> None:
+    """The identity stays positive; the outcome carries the disabled bit."""
     ek = build_module(uid="UID5", addr=5, typ=b"\x1e\x01", name="ekey", group=0)
     rt = _router_with(ek)
-    apply_event(
-        rt, 5, HaEvents.FINGER, 7, 131
-    )  # arg2 > 10 (finger 3, disabled) → negative id
-    assert ek.sensors[0].value == -7
-    assert ek.sensors[1].value == 3  # normalized finger (131 - 128), matching the poll
+    apply_event(rt, 5, HaEvents.FINGER, 7, finger_raw)
+    assert (ek.sensors[0].value, ek.sensors[1].value) == (7, finger)
+    assert (ek.fingers[0].user, ek.fingers[0].value) == (7, finger)
+    assert ek.fingers[0].access == access
 
 
 def test_dim_value_event_sets_brightness() -> None:

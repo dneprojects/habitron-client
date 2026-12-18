@@ -145,12 +145,14 @@ class SetValue(BusMember):
 class Finger(BusMember):
     """An ekey fingerprint-reader reading.
 
-    ``value`` holds the last raw finger number, ``user`` the raw user id — both
-    as reported by the push event, so consumers can render the press.
+    ``value`` holds the last finger number, ``user`` the identity and
+    ``access`` the outcome key (see :mod:`habitron_client.ekey`). Listeners fire
+    on push events only, so each one is a press.
     """
 
     value: int = 0
     user: int = 0
+    access: str | None = None
 
 
 @dataclass(kw_only=True)
