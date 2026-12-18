@@ -241,23 +241,29 @@ class HabitronClient:
         *,
         is_addon: bool,
         version: str,
+        entry_id: str = "",
     ) -> None:
-        """Send Home Assistant IPv4, token and version to the SmartHub."""
-        if not token:
+        """Send Home Assistant IPv4, token, version and config entry to the SmartHub.
+
+        ``entry_id`` lets the hub reload the integration after writing the
+        system. An app hub reloads with the Supervisor token, so it gets the
+        info without a token; an external hub never does, as older ones would
+        replace their stored token with the empty one.
+        """
+        if not token and not (is_addon and entry_id):
             return
         scrambled = token if is_addon else _scramble_token(token, mac)
         ip_bytes = ipv4.encode("iso8859-1")
         version_bytes = version.encode("iso8859-1")
-        args_len = len(ip_bytes) + len(scrambled) + len(version_bytes) + 3
+        parts: list[bytes] = [ip_bytes, scrambled, version_bytes]
+        if entry_id:
+            # Older hubs read the first three fields and ignore the rest.
+            parts.append(entry_id.encode("iso8859-1"))
+        info = b"".join(bytes((len(part),)) + part for part in parts)
         await self._send(
             const.SEND_NETWORK_INFO,
-            bytes((args_len & 0xFF, args_len >> 8)),
-            len(ip_bytes),
-            ip_bytes,
-            len(scrambled),
-            scrambled,
-            len(version_bytes),
-            version_bytes,
+            bytes((len(info) & 0xFF, len(info) >> 8)),
+            info,
         )
 
     async def reinit_hub(self, mode: int) -> bytes:

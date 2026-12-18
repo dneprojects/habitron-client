@@ -114,10 +114,8 @@ GET_LAST_IR_CODE: Final = Command(b"\x32\x02\x01\x01<mod>\x00\x00", ("mod",))
 REINIT_HUB: Final = Command(b"\x3c\x00\x00\x01<opr>\x00\x00", ("opr",))
 RESTART_HUB: Final = Command(b"\x3c\x00\x02\x01\x00\x00\x00", ())
 REBOOT_HUB: Final = Command(b"\x3c\x00\x03\x00\x00\x00\x00", ())
-SEND_NETWORK_INFO: Final = Command(
-    b"\x3c\x00\x04\x00\x00<len><iplen><ipv4><toklen><tok><vlen><vers>",
-    ("len", "iplen", "ipv4", "toklen", "tok", "vlen", "vers"),
-)
+# ``info``: length-prefixed fields ip, token, version and, optionally, entry id.
+SEND_NETWORK_INFO: Final = Command(b"\x3c\x00\x04\x00\x00<len><info>", ("len", "info"))
 SET_LOG_LEVEL: Final = Command(b"\x3c\x00\x05<hdlr><lvl>\x00\x00", ("hdlr", "lvl"))
 RESTART_FORWARD_TABLE: Final = Command(b"\x3c\x01\x01\x01\x00\x00\x00", ())
 GET_CURRENT_ERROR: Final = Command(b"\x3c\x01\x02\x01\x00\x00\x00", ())

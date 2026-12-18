@@ -250,33 +250,53 @@ def test_get_smhub_info_invalid_payload_raises() -> None:
         asyncio.run(scenario())
 
 
-def test_send_network_info_addon_frame() -> None:
+@pytest.mark.parametrize(
+    ("token", "entry_id", "info"),
+    [
+        (b"abcd", "", b"\x071.2.3.4\x04abcd\x039.9"),
+        (b"abcd", "e1", b"\x071.2.3.4\x04abcd\x039.9\x02e1"),
+        (b"", "e1", b"\x071.2.3.4\x00\x039.9\x02e1"),
+    ],
+)
+def test_send_network_info_addon_frame(
+    token: bytes, entry_id: str, info: bytes
+) -> None:
     async def scenario() -> bytes:
         async with running(Reply(data=build_response(b"OK"))) as sim:
             async with HabitronClient("127.0.0.1", sim.port) as client:
                 await client.send_network_info(
                     "1.2.3.4",
-                    b"abcd",
+                    token,
                     bytes.fromhex("000000000000"),
                     is_addon=True,
                     version="9.9",
+                    entry_id=entry_id,
                 )
             await _wait_for(sim.requests, 1)
             return sim.requests[-1]
 
-    expected = build_frame(
-        const.SEND_NETWORK_INFO,
-        (bytes((17, 0)), 7, b"1.2.3.4", 4, b"abcd", 3, b"9.9"),
-    )
+    expected = build_frame(const.SEND_NETWORK_INFO, (bytes((len(info), 0)), info))
     assert unwrap(asyncio.run(scenario())) == expected
 
 
-def test_send_network_info_empty_token_sends_nothing() -> None:
+@pytest.mark.parametrize(
+    ("is_addon", "entry_id"), [(False, ""), (False, "e1"), (True, "")]
+)
+def test_send_network_info_without_token_sends_nothing(
+    is_addon: bool, entry_id: str
+) -> None:
+    """An external hub would replace its stored token with the empty one."""
+
     async def scenario() -> int:
         async with running(Reply(data=build_response(b"OK"))) as sim:
             async with HabitronClient("127.0.0.1", sim.port) as client:
                 await client.send_network_info(
-                    "1.2.3.4", b"", b"\x00" * 6, is_addon=False, version="9.9"
+                    "1.2.3.4",
+                    b"",
+                    b"\x00" * 6,
+                    is_addon=is_addon,
+                    version="9.9",
+                    entry_id=entry_id,
                 )
             return len(sim.requests)
 
