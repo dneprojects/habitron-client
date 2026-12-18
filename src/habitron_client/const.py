@@ -125,4 +125,6 @@ POWER_UP_CHAN: Final = Command(b"\x3c\x01\x06\x01<msk>\x00\x00", ("msk",))
 POWER_DWN_CHAN: Final = Command(b"\x3c\x01\x07\x01<msk>\x00\x00", ("msk",))
 DO_FW_UPDATE: Final = Command(b"\x3c\x01\x14\x01<mod>\x00\x00", ("mod",))
 REBOOT_MODULE: Final = Command(b"\x3c\x03\x01\x01<mod>\x00\x00", ("mod",))
+# Module address that reaches every module.
+ALL_MODULES: Final = 0xFF
 SEND_MD_ID: Final = Command(b"\x3c\x03\x09\x01<mod><len>\x00<id>", ("mod", "len", "id"))

@@ -18,13 +18,47 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar, Final
 
+from ._indices import TRUE_VAL
+from .modes import CLIMATE_DUAL, decode_climate_mode
+
 Listener = Callable[[], None]
 
 
-# Bus role code marking a diagnostic member; exposed through
-# ``BusMember.is_diagnostic`` rather than as a constant, so the wire value stays
-# inside this package.
+# Bus role codes in ``BusMember.type``. Consumers ask the properties below; the
+# wire values stay inside this package.
 _TYPE_DIAGNOSTIC: Final = 10
+_INPUT_PULSE: Final = 1
+_INPUT_SWITCH: Final = 2
+_INPUT_ANALOG: Final = 3
+_OUTPUT_SWITCH: Final = 1
+_OUTPUT_DIMMABLE: Final = 2
+_ANALOG_OUTPUT: Final = 8
+_COVER_SHUTTER: Final = 1
+_COVER_BLIND: Final = 2
+_LOGIC_COUNTER: Final = 5
+
+# Module type codes and families.
+_TYP_CONTROLLER_FAMILY: Final = b"\x01"
+_TYP_XL2: Final = b"\x01\x02"
+_TYP_XL2_IO2: Final = b"\x01\x03"
+_TYP_TOUCH: Final = b"\x01\x04"
+_TYP_COMPACT: Final = b"\x32\x01"
+_TYP_SENSOR: Final = b"\x32\x28"
+_TYP_COM_E: Final = b"\x1e\x01"
+_TYP_COM_G: Final = b"\x1e\x03"
+_DISPLAY_TYPES: Final = frozenset({_TYP_XL2, _TYP_XL2_IO2, _TYP_TOUCH, _TYP_COMPACT})
+_COLOR_LED_TYPES: Final = frozenset({_TYP_TOUCH, _TYP_COMPACT})
+
+# A Smart Controller's dimmers sit on outputs 11 and 12.
+_CONTROLLER_DIMMER_OUTPUT: Final = 10
+# Indicator LEDs in their bus order: the first is white, the rest red.
+_WHITE_LED: Final = 0
+# Colour LEDs of a Touch or Compact: 0 is the ambient light, 1..4 the corners.
+_AMBIENT_LED: Final = 0
+_CORNER_LEDS: Final = range(1, 5)
+
+# Communication-timeout bit (F1) of the fault mask, see ``MODULE_FAULTS``.
+_FAULT_COMM_TIMEOUT: Final = 0x01
 
 
 @dataclass(kw_only=True)
@@ -64,12 +98,32 @@ class BusMember:
         """
         return abs(self.type) == _TYPE_DIAGNOSTIC
 
+    @property
+    def is_disabled(self) -> bool:
+        """Whether the member is configured but disabled on the bus."""
+        return self.type < 0
+
 
 @dataclass(kw_only=True)
 class Input(BusMember):
     """A button or switch input; ``value`` is the last raw input value."""
 
     value: int = 0
+
+    @property
+    def is_pulse(self) -> bool:
+        """Whether the input is a push button (short and long presses)."""
+        return abs(self.type) == _INPUT_PULSE
+
+    @property
+    def is_switch(self) -> bool:
+        """Whether the input is a switch with an on/off level."""
+        return abs(self.type) == _INPUT_SWITCH
+
+    @property
+    def is_analog(self) -> bool:
+        """Whether the (analogue) input is enabled as a measured value."""
+        return self.type == _INPUT_ANALOG
 
 
 @dataclass(kw_only=True)
@@ -78,12 +132,27 @@ class Output(BusMember):
 
     is_on: bool = False
 
+    @property
+    def is_switch(self) -> bool:
+        """Whether the output is a plain on/off output."""
+        return abs(self.type) == _OUTPUT_SWITCH
+
+    @property
+    def is_dimmable(self) -> bool:
+        """Whether the output is a dimmer channel."""
+        return abs(self.type) == _OUTPUT_DIMMABLE
+
 
 @dataclass(kw_only=True)
 class Dimmer(BusMember):
     """A dimmable output; ``brightness`` is 0..100."""
 
     brightness: int = 0
+
+    @property
+    def is_analog_output(self) -> bool:
+        """Whether the member is a configured 0..10 V analogue output."""
+        return abs(self.type) == _ANALOG_OUTPUT
 
 
 @dataclass(kw_only=True)
@@ -92,6 +161,16 @@ class Cover(BusMember):
 
     position: int = 0
     tilt: int = 0
+
+    @property
+    def is_configured(self) -> bool:
+        """Whether the cover is set up as a shutter or a blind."""
+        return self.nmbr >= 0 and abs(self.type) in (_COVER_SHUTTER, _COVER_BLIND)
+
+    @property
+    def has_tilt(self) -> bool:
+        """Whether the cover is a blind with tiltable slats."""
+        return abs(self.type) == _COVER_BLIND
 
 
 @dataclass(kw_only=True)
@@ -102,12 +181,22 @@ class Sensor(BusMember):
     # Unrounded running average behind a smoothed ``value`` (Smart Nature wind).
     _avg: float | None = field(default=None, init=False, repr=False, compare=False)
 
+    @property
+    def is_true(self) -> bool:
+        """Whether a yes/no reading (e.g. rain) reports yes."""
+        return self.value == TRUE_VAL
+
 
 @dataclass(kw_only=True)
 class Led(BusMember):
     """An indicator LED."""
 
     is_on: bool = False
+
+    @property
+    def is_white(self) -> bool:
+        """Whether this is the module's white LED rather than a red one."""
+        return self.nmbr == _WHITE_LED
 
 
 @dataclass(kw_only=True)
@@ -117,6 +206,16 @@ class ColorLed(BusMember):
     rgb: list[int] = field(default_factory=lambda: [0, 0, 0, 0])
     is_on: bool = False
 
+    @property
+    def is_ambient(self) -> bool:
+        """Whether this is the ambient light rather than a corner LED."""
+        return self.nmbr == _AMBIENT_LED
+
+    @property
+    def corner(self) -> int | None:
+        """Return the corner (1..4) the LED sits in, or ``None``."""
+        return self.nmbr if self.nmbr in _CORNER_LEDS else None
+
 
 @dataclass(kw_only=True)
 class Logic(BusMember):
@@ -124,6 +223,16 @@ class Logic(BusMember):
 
     idx: int = 0
     value: float = 0.0
+
+    @property
+    def is_active(self) -> bool:
+        """Whether the logic unit is in use and enabled."""
+        return self.type > 0
+
+    @property
+    def is_counter(self) -> bool:
+        """Whether the logic unit is a counter that can be stepped."""
+        return self.type == _LOGIC_COUNTER
 
 
 @dataclass(kw_only=True)
@@ -177,6 +286,11 @@ class Health(BusMember):
     """
 
     value: int = 0
+
+    @property
+    def is_unreachable(self) -> bool:
+        """Whether the module cannot be reached on the bus (fault F1)."""
+        return bool(self.value & _FAULT_COMM_TIMEOUT)
 
 
 @dataclass
@@ -249,6 +363,97 @@ class Module:
         it is answered here rather than by every caller counting outputs.
         """
         return nmbr + len(self.outputs)
+
+    @property
+    def is_controller(self) -> bool:
+        """Whether the module is a Smart Controller: XL, Touch or Compact."""
+        return self.typ[:1] == _TYP_CONTROLLER_FAMILY or self.typ == _TYP_COMPACT
+
+    @property
+    def is_touch(self) -> bool:
+        """Whether the module is a Smart Controller Touch."""
+        return self.typ == _TYP_TOUCH
+
+    @property
+    def is_ekey(self) -> bool:
+        """Whether the module is a Smart Com E fingerprint reader."""
+        return self.typ == _TYP_COM_E
+
+    @property
+    def is_gsm(self) -> bool:
+        """Whether the module is a Smart Com G text message gateway."""
+        return self.typ == _TYP_COM_G
+
+    @property
+    def has_display(self) -> bool:
+        """Whether the module shows texts sent over the bus."""
+        return self.typ in _DISPLAY_TYPES
+
+    @property
+    def has_color_leds(self) -> bool:
+        """Whether the module's colour LEDs can be driven."""
+        return self.typ in _COLOR_LED_TYPES
+
+    @property
+    def climate_units(self) -> int:
+        """Return how many climate controllers the module has (0..2)."""
+        if self.typ[:1] == _TYP_CONTROLLER_FAMILY:
+            return 2
+        return 1 if self.typ in (_TYP_COMPACT, _TYP_SENSOR) else 0
+
+    @property
+    def climate_dual(self) -> bool:
+        """Whether the second climate controller is in use."""
+        return self.climate_ctl12 == CLIMATE_DUAL
+
+    @property
+    def climate_mode(self) -> str | None:
+        """Return the key of the climate mode (see ``CLIMATE_MODES``)."""
+        return decode_climate_mode(self.climate_settings)
+
+    @property
+    def switchable_leds(self) -> list[Led]:
+        """Return the indicator LEDs that can be switched on and off."""
+        return [
+            led
+            for led in self.leds
+            if led.type == 0 and not (self.is_touch and led.nmbr == _AMBIENT_LED)
+        ]
+
+    def climate_sensor(self, unit: int) -> Sensor:
+        """Return the temperature reading of climate controller ``unit`` (0, 1)."""
+        return self.sensors[1 + unit] if len(self.sensors) > 1 else self.sensors[0]
+
+    def climate_setvalue(self, unit: int) -> SetValue:
+        """Return the setpoint of climate controller ``unit`` (0, 1)."""
+        return self.setvalues[unit if len(self.sensors) > 1 else 0]
+
+    def dimmer_of(self, output: Output) -> Dimmer:
+        """Return the dimmer channel behind a dimmable ``output``."""
+        offset = (
+            _CONTROLLER_DIMMER_OUTPUT if self.typ[:1] == _TYP_CONTROLLER_FAMILY else 0
+        )
+        return self.dimmers[output.nmbr - offset]
+
+    def cover_outputs(self, cover: Cover) -> tuple[int, int]:
+        """Return the (up, down) output indexes driving ``cover``.
+
+        A negative cover type means the motor is wired the other way round.
+        """
+        first, second = cover.nmbr * 2, cover.nmbr * 2 + 1
+        return (first, second) if cover.type > 0 else (second, first)
+
+    def shutter_number(self, cover: Cover) -> int:
+        """Return the number (1..5) the bus position commands address ``cover`` by.
+
+        On a Smart Controller covers 3..5 are numbered 1..3 and 1..2 are 4..5.
+        """
+        number = cover.nmbr + 1
+        if self.is_controller:
+            number -= 2
+            if number < 1:
+                number += 5
+        return number
 
 
 @dataclass(kw_only=True)

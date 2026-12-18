@@ -285,6 +285,10 @@ class HabitronClient:
         else:
             await self._send(const.REBOOT_ROUTER)
 
+    async def restart_all_modules(self) -> None:
+        """Restart every module behind the router."""
+        await self._send(const.REBOOT_MODULE, const.ALL_MODULES)
+
     async def restart_fwd_tbl(self) -> None:
         """Restart the forwarding table of the router."""
         await self._send(const.RESTART_FORWARD_TABLE)

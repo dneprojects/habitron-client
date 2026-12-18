@@ -78,6 +78,16 @@ from .model import (
     SmartHub,
     normalise_mac,
 )
+from .modes import (
+    CLIMATE_DUAL,
+    CLIMATE_MODES,
+    CLIMATE_SINGLE,
+    GROUP_MODES,
+    decode_alarm,
+    decode_climate_mode,
+    decode_daytime,
+    decode_group_mode,
+)
 
 try:
     __version__ = version("habitron-client")
@@ -90,7 +100,11 @@ __all__ = [
     "ACCESS_KEYS",
     "ACCESS_UNKNOWN",
     "ACCESS_USER_DISABLED",
+    "CLIMATE_DUAL",
+    "CLIMATE_MODES",
+    "CLIMATE_SINGLE",
     "FINGER_KEYS",
+    "GROUP_MODES",
     "GROUP_MODE_ALARM_OFF",
     "GROUP_MODE_ALARM_ON",
     "GROUP_MODE_DAY",
@@ -138,7 +152,11 @@ __all__ = [
     "async_refresh_system",
     "calc_crc",
     "check_crc",
+    "decode_alarm",
+    "decode_climate_mode",
+    "decode_daytime",
     "decode_finger",
+    "decode_group_mode",
     "decode_module_faults",
     "decode_press",
     "decode_user",

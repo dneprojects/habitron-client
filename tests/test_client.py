@@ -129,6 +129,12 @@ CASES: list[tuple[str, Call, Command, tuple[int | bytes, ...]]] = [
     ("hub_reboot", lambda c: c.hub_reboot(), const.REBOOT_HUB, ()),
     ("module_restart", lambda c: c.module_restart(5), const.REBOOT_MODULE, (5,)),
     ("router_restart", lambda c: c.module_restart(0), const.REBOOT_ROUTER, ()),
+    (
+        "all_modules_restart",
+        lambda c: c.restart_all_modules(),
+        const.REBOOT_MODULE,
+        (const.ALL_MODULES,),
+    ),
     ("restart_fwd_tbl", lambda c: c.restart_fwd_tbl(), const.RESTART_FORWARD_TABLE, ()),
     ("start_mirror", lambda c: c.start_mirror(), const.START_MIRROR, ()),
     ("stop_mirror", lambda c: c.stop_mirror(), const.STOP_MIRROR, ()),
