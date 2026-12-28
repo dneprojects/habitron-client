@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.1 — 2026-12-28
+
+### Fixed
+- A color event no longer turns a color LED on; corner LEDs that are off stay off when the ambient light changes.
+
 ## 2.10.0 — 2026-12-18
 
 ### Added
