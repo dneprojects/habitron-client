@@ -83,7 +83,7 @@ def test_real_rgb_events_apply(cled: int, mode: int, r: int, g: int, b: int) -> 
     led = rt.modules[0].color_leds[cled]
     apply_event(rt, 9, HaEvents.RGB, cled, mode, r, g, b)
     if mode == 2:
-        assert led.is_on is True
+        assert led.is_on is False  # the bus sends "on" as an event of its own
         assert led.rgb == [r, g, b, 0]
     else:
         assert led.is_on is bool(mode)

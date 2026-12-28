@@ -121,12 +121,14 @@ def test_output_event_notifies_backed_cover() -> None:
     assert cover_fired[0]
 
 
-def test_rgb_event_full_value_sets_color() -> None:
+@pytest.mark.parametrize("is_on", [True, False])
+def test_rgb_event_color_keeps_on_state(is_on: bool) -> None:
     sc = build_module(uid="UID5", addr=5, typ=b"\x01\x04", name="Touch", group=0)
     rt = _router_with(sc)
+    sc.color_leds[0].is_on = is_on
     fired = _fired(sc.color_leds[0])
     apply_event(rt, 5, HaEvents.RGB, 0, 2, 10, 20, 30)
-    assert sc.color_leds[0].is_on is True
+    assert sc.color_leds[0].is_on is is_on
     assert sc.color_leds[0].rgb == [10, 20, 30, 0]
     assert fired[0]
 

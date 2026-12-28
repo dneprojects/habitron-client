@@ -132,8 +132,7 @@ def _apply_module_event(
                 module.covers[c_idx].notify()
     elif evnt == HaEvents.RGB:
         cled = module.color_leds[arg1]
-        if arg2 == 2:  # full RGB value change
-            cled.is_on = True
+        if arg2 == 2:  # color only: the router reports it for LEDs that are off too
             cled.rgb = [arg3, arg4, arg5, 0]
         else:
             cled.is_on = bool(arg2)
