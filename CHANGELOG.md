@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.11.0 — 2026-12-29
 
 ### Added
 - `send_training_info()` passes address and key of the Smart Training app to an app hub.
