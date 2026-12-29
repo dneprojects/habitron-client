@@ -14,8 +14,9 @@ exceptions from :mod:`habitron_client.exceptions`.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from types import TracebackType
 
 import yaml
@@ -265,6 +266,21 @@ class HabitronClient:
             bytes((len(info) & 0xFF, len(info) >> 8)),
             info,
         )
+
+    async def send_training_info(self, info: Mapping[str, object]) -> None:
+        """Tell an app hub where Smart Training listens and which key it wants.
+
+        An empty ``info`` means the app is gone. Raises :class:`HabitronBusError`
+        with the hub's answer unless it accepts; older hubs do not know the
+        command. The key travels in clear text, so this is only for a hub on the
+        same machine, and it accepts it only signed.
+        """
+        data = json.dumps(info, ensure_ascii=False).encode("utf-8")
+        answer = await self._send(
+            const.SEND_TRAINING_INFO, len(data).to_bytes(2, "little"), data
+        )
+        if answer.strip() != b"OK":
+            raise HabitronBusError(answer.decode("iso8859-1", "replace"))
 
     async def reinit_hub(self, mode: int) -> bytes:
         """Restart the event server on the hub."""

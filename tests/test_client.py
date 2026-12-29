@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from collections.abc import Awaitable, Callable
 from unittest.mock import patch
 
@@ -12,6 +14,7 @@ from habitron_client import HabitronClient, const
 from habitron_client._protocol import build_frame, wrap_command
 from habitron_client.const import Command
 from habitron_client.exceptions import (
+    HabitronBusError,
     HabitronConnectionError,
     HabitronProtocolError,
 )
@@ -307,6 +310,62 @@ def test_send_network_info_without_token_sends_nothing(
             return len(sim.requests)
 
     assert asyncio.run(scenario()) == 0
+
+
+TRAINING_KEY = "k" * 64
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        {
+            "host": "aed76be6-smart-training",
+            "ip": "172.30.33.5",
+            "port": 8098,
+            "version": "0.1.0",
+            "api_version": 1,
+            "key": TRAINING_KEY,
+        },
+        {},
+    ],
+    ids=["signed-on", "app-removed"],
+)
+def test_send_training_info_frame(info: dict[str, object]) -> None:
+    """The hub gets the connection data as JSON behind their length."""
+
+    async def scenario() -> bytes:
+        async with running(Reply(data=build_response(b"OK"))) as sim:
+            async with HabitronClient("127.0.0.1", sim.port) as client:
+                await client.send_training_info(info)
+            await _wait_for(sim.requests, 1)
+            return sim.requests[-1]
+
+    frame = unwrap(asyncio.run(scenario()))
+    assert frame[:5] == b"\x3c\x00\x06\x00\x00"
+    assert int.from_bytes(frame[5:7], "little") == len(frame) - 7
+    assert json.loads(frame[7:]) == info
+
+
+@pytest.mark.parametrize(
+    "answer", [b"Error: invalid ip", b"Unknown API admin command: 60 0 6", b""]
+)
+def test_send_training_info_refused(
+    answer: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Any answer but OK is an error, and the key shows up nowhere."""
+
+    async def scenario() -> None:
+        async with running(Reply(data=build_response(answer))) as sim:
+            async with HabitronClient("127.0.0.1", sim.port) as client:
+                await client.send_training_info({"key": TRAINING_KEY})
+
+    with (
+        caplog.at_level("DEBUG"),
+        pytest.raises(HabitronBusError, match=re.escape(answer.decode())) as err,
+    ):
+        asyncio.run(scenario())
+    assert TRAINING_KEY not in caplog.text
+    assert TRAINING_KEY not in str(err.value)
 
 
 def test_host_and_port_properties() -> None:
